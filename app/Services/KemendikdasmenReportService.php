@@ -888,16 +888,16 @@ class KemendikdasmenReportService
                 'kalimat_penutupan' => "Pada hari ini {$hariPenutupan}, tanggal {$tglPenutupanStr}, Buku Kas Umum ditutup dengan keadaan/posisi buku sebagai berikut:",
                 'kepala_sekolah' => [
                     'jabatan' => "Kepala {$school->name}",
-                    'nama' => $school->principal_name ?: '.........................................',
+                    'nama' => trim((string) ($school->principal_name ?? '')) ?: '...............................',
                     'nip' => $school->principal_nip ?: '-',
                 ],
                 'ketua_p2sp' => [
                     'jabatan' => 'Ketua P2SP',
-                    'nama' => 'Hendra Gunawan', // Dapat disesuaikan atau diinput di form
+                    'nama' => trim((string) ($school->ketua_p2sp_name ?? '')) ?: '...............................',
                 ],
                 'bendahara' => [
                     'jabatan' => 'Bendahara',
-                    'nama' => $school->treasurer_name ?: '.........................................',
+                    'nama' => trim((string) ($school->treasurer_name ?? '')) ?: '...............................',
                     'nip' => $school->treasurer_nip ?: '-',
                 ],
             ]
