@@ -2107,6 +2107,37 @@ class SiRevitaTest extends TestCase
         $doc->items()->delete();
         $doc->delete();
     }
+
+    public function test_pecah_bahan_produces_varied_and_capped_purchases_to_prevent_tax_bloat()
+    {
+        $service = app(\App\Services\RpdBreakdownService::class);
+
+        foreach (['Ruang Kelas', 'Perpustakaan', 'Toilet'] as $roomName) {
+            $budgetBahan = 68000000; // Rp 68 juta belanja bahan
+            $items = $service->decomposeLumpSumToDetailedItems($budgetBahan, 'bahan', $roomName, [
+                'default_date' => '2026-08-03',
+            ]);
+
+            $this->assertGreaterThanOrEqual(14, count($items), "Pecah bahan {$roomName} harus variatif (>= 14 baris)");
+            $this->assertLessThanOrEqual(25, count($items), "Pecah bahan {$roomName} tidak boleh dipecah terlalu kecil/tidak masuk akal");
+            $this->assertEquals($budgetBahan, (int) round(array_sum(array_column($items, 'total'))), "Total pecahan bahan {$roomName} harus tepat");
+
+            $underTwoMillion = 0;
+            $twoMillionOrMore = 0;
+            foreach ($items as $item) {
+                if ((float) $item['total'] < 2000000) {
+                    $underTwoMillion++;
+                } else {
+                    $twoMillionOrMore++;
+                }
+                $this->assertLessThanOrEqual(7500000, (float) $item['total'], "Belanja bahan {$item['uraian']} tidak boleh terlalu besar (> Rp 7,5jt)");
+                $this->assertFalse(\Carbon\Carbon::parse($item['tanggal'])->isSunday(), "Tanggal {$item['tanggal']} tidak boleh hari Minggu");
+            }
+
+            $this->assertGreaterThan(0, $underTwoMillion, "Harus ada item pendukung < Rp 2jt pada {$roomName} agar pajak tidak membengkak");
+            $this->assertGreaterThan(0, $twoMillionOrMore, "Tetap wajar ada item material utama >= Rp 2jt yang terkena pajak pada {$roomName}");
+        }
+    }
 }
 
 

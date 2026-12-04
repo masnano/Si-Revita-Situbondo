@@ -2228,7 +2228,80 @@ class RpdBreakdownService
             ];
         }
 
+        if ($category === 'bahan') {
+            return $this->splitLargeMaterialRows($items, $defaultDate ?: now()->format('Y-m-d'));
+        }
+
         return $items;
+    }
+
+    /**
+     * Memecah baris belanja bahan yang sangat besar (> Rp 7.500.000) menjadi maksimal 2-3 tahap
+     * pengiriman/pembelian yang realistis di lapangan (misal Tahap 1 & Tahap 2),
+     * dengan tetap menjaga volume yang masuk akal dan total anggaran tetap presisi.
+     */
+    protected function splitLargeMaterialRows(array $items, string $baseDate, float $splitThreshold = 7500000, int $maxBatches = 3): array
+    {
+        $result = [];
+
+        foreach ($items as $item) {
+            $itemTotal = (float) ($item['total'] ?? 0);
+            $totalVol = (float) ($item['volume'] ?? 1);
+            $unit = $item['satuan'] ?? 'Unit';
+            $isDecimalUnit = in_array($unit, ['M³', 'M²', 'M3', 'M2', 'm3', 'm2']);
+
+            // Jangan pecah item non-bahan, item di bawah ambang batas wajar, atau item dengan volume kecil (< 4)
+            if (($item['kategori'] ?? '') !== 'bahan' || $itemTotal <= $splitThreshold || $totalVol < 4) {
+                $result[] = $item;
+                continue;
+            }
+
+            $batchCount = min($maxBatches, max(2, (int) ceil($itemTotal / $splitThreshold)));
+            $runningBatchTotal = 0;
+            $runningVol = 0;
+
+            for ($i = 0; $i < $batchCount; $i++) {
+                $isLast = ($i === $batchCount - 1);
+
+                if ($isLast) {
+                    $batchVol = $isDecimalUnit
+                        ? max(0.5, round($totalVol - $runningVol, 1))
+                        : max(1, (int) round($totalVol - $runningVol));
+                    $batchTotal = max(0, round($itemTotal - $runningBatchTotal, 2));
+                } else {
+                    $batchVol = $isDecimalUnit
+                        ? max(0.5, round($totalVol / $batchCount, 1))
+                        : max(1, (int) floor($totalVol / $batchCount));
+                    $ratio = $totalVol > 0 ? ($batchVol / $totalVol) : (1 / $batchCount);
+                    $batchTotal = round($itemTotal * $ratio, 0);
+
+                    $runningVol += $batchVol;
+                    $runningBatchTotal += $batchTotal;
+                }
+
+                if ($batchTotal <= 0) {
+                    continue;
+                }
+
+                $batchUnitPrice = $batchVol > 0 ? round($batchTotal / $batchVol, 2) : $batchTotal;
+
+                // Sebar jadwal pengiriman antar minggu (Senin-Jumat) sesuai progres konstruksi
+                $weekOffset = min(4, max(1, $i + 1));
+                $dayInWeek = $i % 5;
+                $batchDate = $this->calculateRealisticItemDate($baseDate, $weekOffset, $dayInWeek, 'bahan');
+
+                $batchItem = $item;
+                $batchItem['uraian'] = $item['uraian'] . ' (Tahap ' . ($i + 1) . ')';
+                $batchItem['volume'] = $batchVol;
+                $batchItem['harga_satuan'] = $batchUnitPrice;
+                $batchItem['total'] = $batchTotal;
+                $batchItem['tanggal'] = $batchDate;
+
+                $result[] = $batchItem;
+            }
+        }
+
+        return $result;
     }
 
     /**
@@ -2291,6 +2364,10 @@ class RpdBreakdownService
                 'metode' => 'Kas Tunai',
                 'room_name' => $roomName,
             ];
+        }
+
+        if ($category === 'bahan') {
+            return $this->splitLargeMaterialRows($items, $defaultDate);
         }
 
         return $items;
@@ -2840,15 +2917,27 @@ class RpdBreakdownService
             };
         }
 
-        // Category 'bahan'
+        // Category 'bahan' (Variatif & proporsi belanja lebih terpecah agar tidak terlalu besar per transaksi)
         return match ($roomType) {
             'toilet' => [
                 [
-                    'name' => 'Semen Portland 50 Kg & Pasir Pasang Sanitasi',
-                    'spec' => 'Semen Gresik/Dynamix 50kg & Pasir Pasang Kali Sampean',
+                    'name' => 'Semen Portland 50 Kg (PCC Gresik/Dynamix)',
+                    'spec' => 'Semen Gresik/Dynamix 50kg untuk pasangan dinding & spesi lantai toilet',
                     'unit' => 'Zak',
                     'ref_price' => 68000,
-                    'weight' => 0.18,
+                    'weight' => 0.10,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 1,
+                    'day_in_week' => 0,
+                    'day_offset' => 1,
+                ],
+                [
+                    'name' => 'Pasir Pasang Kali Sampean Situbondo',
+                    'spec' => 'Pasir ayak bersih bebas lumpur untuk adukan spesi kedap air toilet',
+                    'unit' => 'M³',
+                    'ref_price' => 260000,
+                    'weight' => 0.08,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -2856,23 +2945,71 @@ class RpdBreakdownService
                     'day_offset' => 2,
                 ],
                 [
-                    'name' => 'Pipa PVC AW 3", 4", 1/2" & Fitting Sambungan Rucika',
-                    'spec' => 'Pipa saluran air bersih AW 1/2" & air kotor AW 3"/4" + fitting knee tee',
+                    'name' => 'Bata Merah Bakar Panji & Batu Split Cor',
+                    'spec' => 'Bata merah trasram kedap air & batu split cor 2/3 cm septictank',
+                    'unit' => 'Buah',
+                    'ref_price' => 950,
+                    'weight' => 0.08,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 1,
+                    'day_in_week' => 2,
+                    'day_offset' => 3,
+                ],
+                [
+                    'name' => 'Pipa PVC AW 3" & 4" Saluran Air Kotor Rucika',
+                    'spec' => 'Pipa PVC tebal AW 3"/4" saluran pembuangan limbah & septictank',
                     'unit' => 'Batang',
-                    'ref_price' => 85000,
-                    'weight' => 0.18,
+                    'ref_price' => 135000,
+                    'weight' => 0.10,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 2,
-                    'day_in_week' => 1,
+                    'day_in_week' => 0,
                     'day_offset' => 8,
                 ],
                 [
-                    'name' => 'Keramik Lantai Anti Selip 25x25 & Dinding 20x25',
-                    'spec' => 'Keramik lantai kasar anti selip 25x25 & dinding glossy mulia 20x25',
+                    'name' => 'Pipa PVC AW 1/2" & 3/4" Air Bersih + Fitting Rucika',
+                    'spec' => 'Pipa saluran air bersih AW 1/2" & 3/4" lengkap knee, tee & soket',
+                    'unit' => 'Batang',
+                    'ref_price' => 45000,
+                    'weight' => 0.08,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 2,
+                    'day_in_week' => 2,
+                    'day_offset' => 10,
+                ],
+                [
+                    'name' => 'Lem Pipa PVC, Seal Tape & Valve Stop Kran',
+                    'spec' => 'Lem PVC Isarplas/Rucika, seal tape & stop kran kuningan 1/2"',
+                    'unit' => 'Buah',
+                    'ref_price' => 45000,
+                    'weight' => 0.03,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 2,
+                    'day_in_week' => 3,
+                    'day_offset' => 11,
+                ],
+                [
+                    'name' => 'Keramik Lantai Anti Selip 25x25 Toilet',
+                    'spec' => 'Keramik lantai kasar anti selip 25x25 Grade A (Mulia / Platinum)',
                     'unit' => 'Dus',
                     'ref_price' => 62000,
-                    'weight' => 0.22,
+                    'weight' => 0.11,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 3,
+                    'day_in_week' => 0,
+                    'day_offset' => 15,
+                ],
+                [
+                    'name' => 'Keramik Dinding Porselen 20x25 Glossy',
+                    'spec' => 'Keramik dinding glossy mudah dibersihkan 20x25 Grade A',
+                    'unit' => 'Dus',
+                    'ref_price' => 64000,
+                    'weight' => 0.11,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -2880,11 +3017,23 @@ class RpdBreakdownService
                     'day_offset' => 16,
                 ],
                 [
+                    'name' => 'Semen Nat Keramik Anti Jamur & Perekat',
+                    'spec' => 'Semen pengisi nat keramik tahan air & anti jamur (AM / Sika)',
+                    'unit' => 'Bungkus',
+                    'ref_price' => 25000,
+                    'weight' => 0.03,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 3,
+                    'day_in_week' => 2,
+                    'day_offset' => 17,
+                ],
+                [
                     'name' => 'Pintu Toilet PVC Pabrikasi + Kunci Selot & Ventilasi',
                     'spec' => 'Pintu PVC tebal lengkap kusen, engsel, slot stainless & jalusi',
                     'unit' => 'Unit',
                     'ref_price' => 350000,
-                    'weight' => 0.12,
+                    'weight' => 0.09,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -2896,7 +3045,7 @@ class RpdBreakdownService
                     'spec' => 'Kran air leher angsa sus 304 & saringan lantai kuningan anti serangga',
                     'unit' => 'Buah',
                     'ref_price' => 75000,
-                    'weight' => 0.08,
+                    'weight' => 0.06,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 4,
@@ -2908,7 +3057,7 @@ class RpdBreakdownService
                     'spec' => 'Kloset jongkok porselen glasur putih anti gores + pipa flush',
                     'unit' => 'Unit',
                     'ref_price' => 350000,
-                    'weight' => 0.15,
+                    'weight' => 0.07,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 4,
@@ -2920,12 +3069,24 @@ class RpdBreakdownService
                     'spec' => 'Pelapis waterproofing elastis lantai basah & dinding bawah toilet',
                     'unit' => 'Pail',
                     'ref_price' => 250000,
-                    'weight' => 0.07,
+                    'weight' => 0.04,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 4,
                     'day_in_week' => 2,
                     'day_offset' => 24,
+                ],
+                [
+                    'name' => 'Lampu LED Waterproof, Saklar & Kabel NYM Toilet',
+                    'spec' => 'Lampu LED Philips 12W, saklar broco & kabel NYM instalasi toilet',
+                    'unit' => 'Titik',
+                    'ref_price' => 115000,
+                    'weight' => 0.02,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 4,
+                    'day_in_week' => 3,
+                    'day_offset' => 25,
                 ],
             ],
             'perpustakaan' => [
@@ -2934,7 +3095,7 @@ class RpdBreakdownService
                     'spec' => 'SNI PCC Type 1 Gresik/Dynamix perbaikan dinding & lantai perpus',
                     'unit' => 'Zak',
                     'ref_price' => 68000,
-                    'weight' => 0.16,
+                    'weight' => 0.10,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -2946,7 +3107,7 @@ class RpdBreakdownService
                     'spec' => 'Pasir ayak bersih untuk plesteran dinding & pasangan lantai perpus',
                     'unit' => 'M³',
                     'ref_price' => 260000,
-                    'weight' => 0.08,
+                    'weight' => 0.06,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -2954,11 +3115,23 @@ class RpdBreakdownService
                     'day_offset' => 2,
                 ],
                 [
+                    'name' => 'Batu Pecah / Split Cor 2/3 cm Perpustakaan',
+                    'spec' => 'Batu split cor beton struktur sloof, kolom praktis & ring balok',
+                    'unit' => 'M³',
+                    'ref_price' => 310000,
+                    'weight' => 0.05,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 1,
+                    'day_in_week' => 2,
+                    'day_offset' => 3,
+                ],
+                [
                     'name' => 'Bata Merah Bakar Panji / Bata Ringan Perpus',
                     'spec' => 'Material penyekat dinding ruang baca perpus ukuran standar',
                     'unit' => 'Buah',
                     'ref_price' => 950,
-                    'weight' => 0.08,
+                    'weight' => 0.07,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -2966,23 +3139,59 @@ class RpdBreakdownService
                     'day_offset' => 4,
                 ],
                 [
-                    'name' => 'Besi Beton SNI Dia. 10mm & Kawat Bendrat',
+                    'name' => 'Besi Beton SNI Dia. 10mm & 8mm Perpus',
                     'spec' => 'Besi beton tulangan kolom pengaku dinding & balok latai perpus',
                     'unit' => 'Batang',
                     'ref_price' => 88000,
-                    'weight' => 0.08,
+                    'weight' => 0.07,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 2,
+                    'day_in_week' => 0,
+                    'day_offset' => 8,
+                ],
+                [
+                    'name' => 'Kawat Bendrat, Paku Kayu & Paku Beton',
+                    'spec' => 'Kawat ikat tulangan besi beton, paku usuk & paku beton pengikat',
+                    'unit' => 'Kg',
+                    'ref_price' => 25000,
+                    'weight' => 0.02,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 2,
                     'day_in_week' => 1,
-                    'day_offset' => 8,
+                    'day_offset' => 9,
+                ],
+                [
+                    'name' => 'Kayu Bekisting / Papan Cor & Kaso Meranti',
+                    'spec' => 'Papan kayu bekisting cor kolom & kaso penyangga perancah',
+                    'unit' => 'Batang',
+                    'ref_price' => 55000,
+                    'weight' => 0.04,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 2,
+                    'day_in_week' => 2,
+                    'day_offset' => 10,
                 ],
                 [
                     'name' => 'Plafon Kalsiboard 4mm Kedap Akustik + Hollow',
                     'spec' => 'Kalsiboard kedap suara ruang baca + rangka hollow galvanis 2x4 & 4x4',
                     'unit' => 'Lembar',
                     'ref_price' => 85000,
-                    'weight' => 0.12,
+                    'weight' => 0.09,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 2,
+                    'day_in_week' => 4,
+                    'day_offset' => 12,
+                ],
+                [
+                    'name' => 'Compound Gypsum, Sekrup & Lakban Kasa Plafon',
+                    'spec' => 'Compound penyambung plafon, sekrup gypsum & kasa sambungan',
+                    'unit' => 'Zak',
+                    'ref_price' => 65000,
+                    'weight' => 0.02,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -2994,7 +3203,19 @@ class RpdBreakdownService
                     'spec' => 'Keramik tahan gores lantai perpustakaan Platinum 40x40 Grade A',
                     'unit' => 'Dus',
                     'ref_price' => 68000,
-                    'weight' => 0.14,
+                    'weight' => 0.10,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 3,
+                    'day_in_week' => 1,
+                    'day_offset' => 16,
+                ],
+                [
+                    'name' => 'Semen Nat Keramik & Perekat Lantai Perpus',
+                    'spec' => 'Semen nat keramik warna senada & bahan perekat lantai',
+                    'unit' => 'Bungkus',
+                    'ref_price' => 25000,
+                    'weight' => 0.02,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -3006,7 +3227,19 @@ class RpdBreakdownService
                     'spec' => 'Kusen aluminium brown + kaca bening 5mm pencahayaan alami ruang baca',
                     'unit' => 'Unit',
                     'ref_price' => 980000,
-                    'weight' => 0.14,
+                    'weight' => 0.10,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 3,
+                    'day_in_week' => 3,
+                    'day_offset' => 18,
+                ],
+                [
+                    'name' => 'Engsel Pintu, Kunci Silinder & Grendel Jendela',
+                    'spec' => 'Engsel stainless 4", handle pintu & kunci silinder ruang baca',
+                    'unit' => 'Set',
+                    'ref_price' => 145000,
+                    'weight' => 0.03,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -3014,11 +3247,23 @@ class RpdBreakdownService
                     'day_offset' => 19,
                 ],
                 [
-                    'name' => 'Cat Tembok Ramah Anak Rendah Bau & Jamur',
-                    'spec' => 'Cat tembok interior low VOC ramah anak & buku (Dulux Easy Clean)',
+                    'name' => 'Plamir Tembok, Cat Dasar Alkali & Ampelas',
+                    'spec' => 'Plamir tembok Matex/RJ, cat dasar alkali & kertas gosok halus',
+                    'unit' => 'Galon',
+                    'ref_price' => 165000,
+                    'weight' => 0.04,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 4,
+                    'day_in_week' => 0,
+                    'day_offset' => 22,
+                ],
+                [
+                    'name' => 'Cat Tembok Ramah Anak Rendah Bau & Kuas Roll',
+                    'spec' => 'Cat tembok interior low VOC ramah anak & buku + kuas roll cat',
                     'unit' => 'Pail',
                     'ref_price' => 1450000,
-                    'weight' => 0.12,
+                    'weight' => 0.11,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 4,
@@ -3040,11 +3285,11 @@ class RpdBreakdownService
             ],
             default => [
                 [
-                    'name' => 'Semen Portland (PCC 50 Kg)',
-                    'spec' => 'SNI PCC Type 1 Gresik/Dynamix untuk pasangan bata, spesi & cor beton',
+                    'name' => 'Semen Portland (PCC 50 Kg) Struktur & Pondasi',
+                    'spec' => 'SNI PCC Type 1 Gresik/Dynamix untuk pasangan pondasi & cor beton struktur',
                     'unit' => 'Zak',
                     'ref_price' => 68000,
-                    'weight' => 0.18,
+                    'weight' => 0.08,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -3052,11 +3297,35 @@ class RpdBreakdownService
                     'day_offset' => 1,
                 ],
                 [
+                    'name' => 'Semen Portland (PCC 50 Kg) Plesteran & Acian',
+                    'spec' => 'SNI PCC Type 1 Gresik/Dynamix untuk plesteran dinding & acian halus',
+                    'unit' => 'Zak',
+                    'ref_price' => 68000,
+                    'weight' => 0.06,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 2,
+                    'day_in_week' => 0,
+                    'day_offset' => 8,
+                ],
+                [
                     'name' => 'Pasir Pasang & Pasir Cor Beton Kali Sampean',
                     'spec' => 'Pasir kali bersih Situbondo ayak bebas lumpur untuk spesi & beton',
                     'unit' => 'M³',
                     'ref_price' => 260000,
-                    'weight' => 0.09,
+                    'weight' => 0.07,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 1,
+                    'day_in_week' => 1,
+                    'day_offset' => 2,
+                ],
+                [
+                    'name' => 'Batu Pecah / Split Cor 2/3 cm Kali Sampean',
+                    'spec' => 'Batu pecah/split cor beton struktur kolom, sloof & ring balok',
+                    'unit' => 'M³',
+                    'ref_price' => 310000,
+                    'weight' => 0.05,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -3068,7 +3337,7 @@ class RpdBreakdownService
                     'spec' => 'Bata merah cetak lokal Panji ukuran standar 5x11x22 cm',
                     'unit' => 'Buah',
                     'ref_price' => 950,
-                    'weight' => 0.10,
+                    'weight' => 0.08,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -3077,10 +3346,10 @@ class RpdBreakdownService
                 ],
                 [
                     'name' => 'Besi Beton Polos & Ulir Dia. 10mm & 8mm SNI',
-                    'spec' => 'Besi tulangan struktur SNI panjang 12m + kawat bendrat pengikat',
+                    'spec' => 'Besi tulangan struktur SNI panjang 12m untuk sloof, kolom & ring balok',
                     'unit' => 'Batang',
                     'ref_price' => 88000,
-                    'weight' => 0.12,
+                    'weight' => 0.07,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 1,
@@ -3088,11 +3357,35 @@ class RpdBreakdownService
                     'day_offset' => 4,
                 ],
                 [
+                    'name' => 'Kawat Bendrat, Paku Kayu & Paku Beton',
+                    'spec' => 'Kawat bendrat pengikat besi beton, paku usuk & paku beton campuran',
+                    'unit' => 'Kg',
+                    'ref_price' => 25000,
+                    'weight' => 0.02,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 1,
+                    'day_in_week' => 3,
+                    'day_offset' => 4,
+                ],
+                [
+                    'name' => 'Kayu Bekisting / Papan Cor & Kaso Meranti',
+                    'spec' => 'Papan kayu bekisting cor beton & kaso penyangga struktur atap/dinding',
+                    'unit' => 'Batang',
+                    'ref_price' => 55000,
+                    'weight' => 0.04,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 1,
+                    'day_in_week' => 4,
+                    'day_offset' => 5,
+                ],
+                [
                     'name' => 'Rangka Kuda-Kuda Baja Ringan C75.75 SNI',
                     'spec' => 'Kanal C75 tebal 0.75mm panjang 6m SNI untuk rangka atap pelana ruang kelas',
                     'unit' => 'Batang',
                     'ref_price' => 120000,
-                    'weight' => 0.14,
+                    'weight' => 0.09,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 2,
@@ -3112,8 +3405,20 @@ class RpdBreakdownService
                     'day_offset' => 9,
                 ],
                 [
+                    'name' => 'Sekrup Roofing, Dynabolt & Aksesoris Baja Ringan',
+                    'spec' => 'Baut/sekrup baja ringan self-drilling & dynabolt pengikat kuda-kuda',
+                    'unit' => 'Kotak',
+                    'ref_price' => 75000,
+                    'weight' => 0.02,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 2,
+                    'day_in_week' => 1,
+                    'day_offset' => 9,
+                ],
+                [
                     'name' => 'Penutup Atap Genteng Karang Pilang & Nok Bubung',
-                    'spec' => 'Genteng pres Karang Pilang SNI, nok bubung & sekrup roofing pengikat atap ruang kelas',
+                    'spec' => 'Genteng pres Karang Pilang SNI & nok bubung penutup atap ruang kelas',
                     'unit' => 'Buah',
                     'ref_price' => 5500,
                     'weight' => 0.06,
@@ -3128,7 +3433,19 @@ class RpdBreakdownService
                     'spec' => 'Kalsiboard Linggi 4mm + Rangka Hollow 2x4 & 4x4 anti rayap',
                     'unit' => 'Lembar',
                     'ref_price' => 85000,
-                    'weight' => 0.08,
+                    'weight' => 0.07,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 3,
+                    'day_in_week' => 0,
+                    'day_offset' => 15,
+                ],
+                [
+                    'name' => 'Compound Gypsum, Sekrup & Lakban Kasa Plafon',
+                    'spec' => 'Compound penyambung nat plafon, sekrup gypsum & lakban kasa',
+                    'unit' => 'Zak',
+                    'ref_price' => 65000,
+                    'weight' => 0.02,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -3140,7 +3457,7 @@ class RpdBreakdownService
                     'spec' => 'Keramik Glazed Platinum/Asia Tile 40x40 Grade A standar ruang belajar',
                     'unit' => 'Dus',
                     'ref_price' => 65000,
-                    'weight' => 0.07,
+                    'weight' => 0.06,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -3148,11 +3465,23 @@ class RpdBreakdownService
                     'day_offset' => 16,
                 ],
                 [
+                    'name' => 'Semen Nat Keramik & Perekat Keramik',
+                    'spec' => 'Semen pengisi nat keramik warna putih/abu & bahan perekat',
+                    'unit' => 'Bungkus',
+                    'ref_price' => 25000,
+                    'weight' => 0.02,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 3,
+                    'day_in_week' => 2,
+                    'day_offset' => 17,
+                ],
+                [
                     'name' => 'Kusen, Daun Pintu & Jendela Kaca 5mm',
-                    'spec' => 'Kusen aluminium/kayu + daun jendela kaca 5mm, engsel & kunci',
+                    'spec' => 'Kusen aluminium/kayu + daun jendela kaca 5mm standar ruang belajar',
                     'unit' => 'Unit',
                     'ref_price' => 950000,
-                    'weight' => 0.07,
+                    'weight' => 0.06,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 3,
@@ -3160,11 +3489,23 @@ class RpdBreakdownService
                     'day_offset' => 18,
                 ],
                 [
-                    'name' => 'Cat Tembok Dinding Dalam/Luar & Plafon',
+                    'name' => 'Engsel Pintu, Kunci Silinder & Grendel Jendela',
+                    'spec' => 'Engsel stainless 4", handle pintu, kunci silinder & hak angin jendela',
+                    'unit' => 'Set',
+                    'ref_price' => 145000,
+                    'weight' => 0.02,
+                    'account_code' => '5.1.02.01',
+                    'supplier' => $defaultStore,
+                    'week' => 3,
+                    'day_in_week' => 4,
+                    'day_offset' => 19,
+                ],
+                [
+                    'name' => 'Cat Tembok Dinding Dalam/Luar, Plamir & Kuas Roll',
                     'spec' => 'Catylac / Dulux Weathershield + plamir tembok & roll kuas cat',
                     'unit' => 'Pail',
                     'ref_price' => 1450000,
-                    'weight' => 0.04,
+                    'weight' => 0.05,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 4,
@@ -3172,11 +3513,11 @@ class RpdBreakdownService
                     'day_offset' => 23,
                 ],
                 [
-                    'name' => 'Instalasi Kelistrikan & Lampu LED Ruang Kelas',
+                    'name' => 'Instalasi Kelistrikan, Saklar & Lampu LED Ruang Kelas',
                     'spec' => 'Kabel NYM 2x1.5 Supreme, Saklar Broco & Lampu Philips LED 18W',
                     'unit' => 'Titik',
                     'ref_price' => 125000,
-                    'weight' => 0.02,
+                    'weight' => 0.03,
                     'account_code' => '5.1.02.01',
                     'supplier' => $defaultStore,
                     'week' => 4,
