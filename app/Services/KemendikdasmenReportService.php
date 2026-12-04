@@ -123,6 +123,13 @@ class KemendikdasmenReportService
         $saldoAwalBb = 0;
         $saldoAwalBpkt = 0;
         $saldoAwalPajak = 0;
+        $saldoAwalPajakByType = [
+            'ppn' => 0.0,
+            'pph4_2' => 0.0,
+            'pph21' => 0.0,
+            'pph22' => 0.0,
+            'pph23' => 0.0,
+        ];
 
         foreach ($pastTxs as $pt) {
             if ($pt->type === 'penerimaan_dana') {
@@ -144,10 +151,20 @@ class KemendikdasmenReportService
                     $saldoAwalBku += (float)$pt->tax_total;
                     $saldoAwalBpkt += (float)$pt->tax_total;
                     $saldoAwalPajak += (float)$pt->tax_total;
+                    $saldoAwalPajakByType['ppn'] += (float)$pt->tax_ppn;
+                    $saldoAwalPajakByType['pph4_2'] += (float)$pt->tax_pph4_2;
+                    $saldoAwalPajakByType['pph21'] += (float)$pt->tax_pph21;
+                    $saldoAwalPajakByType['pph22'] += (float)$pt->tax_pph22;
+                    $saldoAwalPajakByType['pph23'] += (float)$pt->tax_pph23;
                     if ($pt->tax_status === 'disetor' || !empty($pt->tax_ntpn)) {
                         $saldoAwalBku -= (float)$pt->tax_total;
                         $saldoAwalBpkt -= (float)$pt->tax_total;
                         $saldoAwalPajak -= (float)$pt->tax_total;
+                        $saldoAwalPajakByType['ppn'] -= (float)$pt->tax_ppn;
+                        $saldoAwalPajakByType['pph4_2'] -= (float)$pt->tax_pph4_2;
+                        $saldoAwalPajakByType['pph21'] -= (float)$pt->tax_pph21;
+                        $saldoAwalPajakByType['pph22'] -= (float)$pt->tax_pph22;
+                        $saldoAwalPajakByType['pph23'] -= (float)$pt->tax_pph23;
                     }
                 }
             } elseif ($pt->type === 'belanja_transfer') {
@@ -157,10 +174,20 @@ class KemendikdasmenReportService
                     $saldoAwalBku += (float)$pt->tax_total;
                     $saldoAwalBb += (float)$pt->tax_total;
                     $saldoAwalPajak += (float)$pt->tax_total;
+                    $saldoAwalPajakByType['ppn'] += (float)$pt->tax_ppn;
+                    $saldoAwalPajakByType['pph4_2'] += (float)$pt->tax_pph4_2;
+                    $saldoAwalPajakByType['pph21'] += (float)$pt->tax_pph21;
+                    $saldoAwalPajakByType['pph22'] += (float)$pt->tax_pph22;
+                    $saldoAwalPajakByType['pph23'] += (float)$pt->tax_pph23;
                     if ($pt->tax_status === 'disetor' || !empty($pt->tax_ntpn)) {
                         $saldoAwalBku -= (float)$pt->tax_total;
                         $saldoAwalBb -= (float)$pt->tax_total;
                         $saldoAwalPajak -= (float)$pt->tax_total;
+                        $saldoAwalPajakByType['ppn'] -= (float)$pt->tax_ppn;
+                        $saldoAwalPajakByType['pph4_2'] -= (float)$pt->tax_pph4_2;
+                        $saldoAwalPajakByType['pph21'] -= (float)$pt->tax_pph21;
+                        $saldoAwalPajakByType['pph22'] -= (float)$pt->tax_pph22;
+                        $saldoAwalPajakByType['pph23'] -= (float)$pt->tax_pph23;
                     }
                 }
             } elseif ($pt->type === 'biaya_bank') {
@@ -260,11 +287,11 @@ class KemendikdasmenReportService
                     'no_bukti' => '-',
                     'jenis_bukti' => '-',
                     'nomor_bukti_pajak' => '-',
-                    'ppn' => 0,
-                    'pph4_2' => 0,
-                    'pph21' => $saldoAwalPajak, // Default grouping jika ada
-                    'pph22' => 0,
-                    'pph23' => 0,
+                    'ppn' => round($saldoAwalPajakByType['ppn'], 2),
+                    'pph4_2' => round($saldoAwalPajakByType['pph4_2'], 2),
+                    'pph21' => round($saldoAwalPajakByType['pph21'], 2),
+                    'pph22' => round($saldoAwalPajakByType['pph22'], 2),
+                    'pph23' => round($saldoAwalPajakByType['pph23'], 2),
                     'pajak_daerah' => 0,
                     'is_initial' => true,
                 ];
@@ -1272,12 +1299,8 @@ class KemendikdasmenReportService
             $sheet->setCellValue("F{$curRow}", $row['nomor_bukti_pajak'] ?? '');
             $sheet->setCellValue("G{$curRow}", $row['jenis_pajak'] ?? '');
 
-            if ($row['penerimaan'] > 0) {
-                $sheet->setCellValue("H{$curRow}", $row['penerimaan']);
-            }
-            if ($row['pengeluaran'] > 0) {
-                $sheet->setCellValue("I{$curRow}", $row['pengeluaran']);
-            }
+            $sheet->setCellValue("H{$curRow}", $row['penerimaan'] > 0 ? $row['penerimaan'] : null);
+            $sheet->setCellValue("I{$curRow}", $row['pengeluaran'] > 0 ? $row['pengeluaran'] : null);
         }
 
         // Tanda tangan
@@ -1328,24 +1351,13 @@ class KemendikdasmenReportService
             $sheet->setCellValue("F{$curRow}", $row['nomor_bukti_pajak'] ?? '');
 
             // Kolom per jenis pajak: G=PPN, H=PPh 4(2), I=PPh 21, J=PPh 22, K=PPh 23, L=Pajak Daerah
-            if (!empty($row['ppn'])) {
-                $sheet->setCellValue("G{$curRow}", $row['ppn']);
-            }
-            if (!empty($row['pph4_2'])) {
-                $sheet->setCellValue("H{$curRow}", $row['pph4_2']);
-            }
-            if (!empty($row['pph21'])) {
-                $sheet->setCellValue("I{$curRow}", $row['pph21']);
-            }
-            if (!empty($row['pph22'])) {
-                $sheet->setCellValue("J{$curRow}", $row['pph22']);
-            }
-            if (!empty($row['pph23'])) {
-                $sheet->setCellValue("K{$curRow}", $row['pph23']);
-            }
-            if (!empty($row['pajak_daerah'])) {
-                $sheet->setCellValue("L{$curRow}", $row['pajak_daerah']);
-            }
+            // Pastikan sel bernilai 0/kosong ditimpa null agar rumus bawaan template pada baris 5 tidak tertinggal & memicu hitung ganda
+            $sheet->setCellValue("G{$curRow}", !empty($row['ppn']) ? $row['ppn'] : null);
+            $sheet->setCellValue("H{$curRow}", !empty($row['pph4_2']) ? $row['pph4_2'] : null);
+            $sheet->setCellValue("I{$curRow}", !empty($row['pph21']) ? $row['pph21'] : null);
+            $sheet->setCellValue("J{$curRow}", !empty($row['pph22']) ? $row['pph22'] : null);
+            $sheet->setCellValue("K{$curRow}", !empty($row['pph23']) ? $row['pph23'] : null);
+            $sheet->setCellValue("L{$curRow}", !empty($row['pajak_daerah']) ? $row['pajak_daerah'] : null);
         }
 
         // Tanda tangan
