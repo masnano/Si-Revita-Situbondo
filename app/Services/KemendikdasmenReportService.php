@@ -1132,6 +1132,13 @@ class KemendikdasmenReportService
             }
         }
 
+        // Bersihkan sisa baris bawaan template jika transaksi < 100 baris
+        for ($r = $startRow + $rowCount; $r <= 104; $r++) {
+            foreach (['B', 'C', 'D', 'E', 'F', 'I', 'J'] as $col) {
+                $sheet->setCellValue("{$col}{$r}", null);
+            }
+        }
+
         // Cari baris teks penutupan & tanda tangan
         $highestRow = $sheet->getHighestRow();
         for ($r = 105; $r <= $highestRow; $r++) {
@@ -1203,6 +1210,14 @@ class KemendikdasmenReportService
             if ($row['pengeluaran'] > 0) {
                 $sheet->setCellValue("F{$curRow}", $row['pengeluaran']);
             }
+            $sheet->setCellValue("I{$curRow}", null);
+        }
+
+        // Bersihkan sisa baris bawaan template jika transaksi < 75 baris
+        for ($r = $startRow + $rowCount; $r <= 79; $r++) {
+            foreach (['B', 'C', 'D', 'E', 'F', 'I'] as $col) {
+                $sheet->setCellValue("{$col}{$r}", null);
+            }
         }
 
         // Tanda tangan
@@ -1266,6 +1281,14 @@ class KemendikdasmenReportService
             if ($row['pengeluaran'] > 0) {
                 $sheet->setCellValue("F{$curRow}", $row['pengeluaran']);
             }
+            $sheet->setCellValue("I{$curRow}", null);
+        }
+
+        // Bersihkan sisa baris bawaan template jika transaksi < 75 baris
+        for ($r = $startRow + $rowCount; $r <= 79; $r++) {
+            foreach (['B', 'C', 'D', 'E', 'F', 'I'] as $col) {
+                $sheet->setCellValue("{$col}{$r}", null);
+            }
         }
 
         // Tanda tangan
@@ -1320,6 +1343,14 @@ class KemendikdasmenReportService
 
             $sheet->setCellValue("H{$curRow}", $row['penerimaan'] > 0 ? $row['penerimaan'] : null);
             $sheet->setCellValue("I{$curRow}", $row['pengeluaran'] > 0 ? $row['pengeluaran'] : null);
+        }
+
+        // Bersihkan sisa baris bawaan template (BPP2/BPP3 Alt1 berisi 6 baris rumus saldo awal di baris 5-10)
+        // agar tidak ikut terhitung ganda ketika jumlah baris bulan berjalan lebih sedikit.
+        for ($r = $startRow + $rowCount; $r <= 104; $r++) {
+            foreach (['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] as $col) {
+                $sheet->setCellValue("{$col}{$r}", null);
+            }
         }
 
         // Tanda tangan
@@ -1377,6 +1408,13 @@ class KemendikdasmenReportService
             $sheet->setCellValue("J{$curRow}", !empty($row['pph22']) ? $row['pph22'] : null);
             $sheet->setCellValue("K{$curRow}", !empty($row['pph23']) ? $row['pph23'] : null);
             $sheet->setCellValue("L{$curRow}", !empty($row['pajak_daerah']) ? $row['pajak_daerah'] : null);
+        }
+
+        // Bersihkan sisa baris bawaan template jika transaksi < 100 baris
+        for ($r = $startRow + $rowCount; $r <= 104; $r++) {
+            foreach (['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $col) {
+                $sheet->setCellValue("{$col}{$r}", null);
+            }
         }
 
         // Tanda tangan
