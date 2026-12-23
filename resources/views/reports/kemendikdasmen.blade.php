@@ -9,6 +9,8 @@
     $pageTitle = "Format Kemendikdasmen Bulan ke-{$monthIndex} ({$monthName} {$year}) - {$schoolCleanName}";
     $recon = $reportData['reconciliation'];
     $closing = $reportData['closing'];
+    $totalPagu = $reportData['total_pagu'] ?? 0;
+    $fmtPct = static fn($val) => number_format((float)$val, 2, ',', '.') . '%';
 @endphp
 
 @section('title', $pageTitle)
@@ -41,6 +43,8 @@
                     <span><strong class="text-white">{{ $selectedSchool->name }}</strong> (NPSN: {{ $selectedSchool->npsn }})</span>
                     <span>•</span>
                     <span>Rekening: {{ $selectedSchool->bank_name }} ({{ $selectedSchool->bank_account_number }})</span>
+                    <span>•</span>
+                    <span>Total Pagu: <strong class="text-white">Rp {{ number_format($totalPagu, 0, ',', '.') }}</strong></span>
                 </div>
             </div>
 
@@ -132,9 +136,14 @@
             <div class="text-xl font-black text-slate-900 font-mono">
                 Rp {{ number_format($recon['saldo_bku'], 2, ',', '.') }}
             </div>
-            <div class="text-[10px] text-slate-500 mt-1 flex items-center gap-1">
-                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span>BKU Bulan ke-{{ $monthIndex }}</span>
+            <div class="text-[10px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span>BKU Bulan ke-{{ $monthIndex }}</span>
+                </span>
+                <span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-mono font-bold border border-emerald-200/70">
+                    {{ $fmtPct($recon['saldo_bku_pct'] ?? 0) }} Pagu
+                </span>
             </div>
         </div>
 
@@ -144,9 +153,14 @@
             <div class="text-xl font-black text-sky-700 font-mono">
                 Rp {{ number_format($recon['saldo_bank'], 2, ',', '.') }}
             </div>
-            <div class="text-[10px] text-slate-500 mt-1 flex items-center gap-1">
-                <span class="w-2 h-2 rounded-full bg-sky-500"></span>
-                <span>Rekening Operasional</span>
+            <div class="text-[10px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+                    <span>Rekening Operasional</span>
+                </span>
+                <span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-mono font-bold border border-sky-200/70">
+                    {{ $fmtPct($recon['saldo_bank_pct'] ?? 0) }} Pagu
+                </span>
             </div>
         </div>
 
@@ -156,9 +170,14 @@
             <div class="text-xl font-black text-amber-700 font-mono">
                 Rp {{ number_format($recon['saldo_kas_tunai'], 2, ',', '.') }}
             </div>
-            <div class="text-[10px] text-slate-500 mt-1 flex items-center gap-1">
-                <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-                <span>Uang di Brankas Sekolah</span>
+            <div class="text-[10px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1">
+                    <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                    <span>Uang di Brankas Sekolah</span>
+                </span>
+                <span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 font-mono font-bold border border-amber-200/70">
+                    {{ $fmtPct($recon['saldo_kas_tunai_pct'] ?? 0) }} Pagu
+                </span>
             </div>
         </div>
 
@@ -171,8 +190,9 @@
             <div class="text-xl font-black font-mono {{ $recon['is_balanced'] ? 'text-emerald-700' : 'text-rose-700' }}">
                 Rp {{ number_format($recon['perbedaan'], 2, ',', '.') }}
             </div>
-            <div class="text-[10px] {{ $recon['is_balanced'] ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold' }} mt-1">
-                {{ $recon['is_balanced'] ? '✓ SEIMBANG (BALANCE Rp 0)' : '⚠ PERBEDAAN TERDETEKSI' }}
+            <div class="text-[10px] {{ $recon['is_balanced'] ? 'text-emerald-700 font-semibold' : 'text-rose-700 font-semibold' }} mt-1 flex items-center justify-between gap-2">
+                <span>{{ $recon['is_balanced'] ? '✓ SEIMBANG (BALANCE Rp 0)' : '⚠ PERBEDAAN TERDETEKSI' }}</span>
+                <span class="font-mono font-bold">{{ $fmtPct($recon['perbedaan_pct'] ?? 0) }} Pagu</span>
             </div>
         </div>
 
@@ -182,8 +202,11 @@
             <div class="text-xl font-black text-rose-700 font-mono">
                 Rp {{ number_format($reportData['bpp']['saldo_belum_disetor'], 2, ',', '.') }}
             </div>
-            <div class="text-[10px] text-slate-500 mt-1">
-                Dipungut: Rp {{ number_format($reportData['bpp']['total_dipungut'], 0, ',', '.') }}
+            <div class="text-[10px] text-slate-500 mt-1 flex items-center justify-between gap-2">
+                <span>Dipungut: Rp {{ number_format($reportData['bpp']['total_dipungut'], 0, ',', '.') }} ({{ $fmtPct($reportData['bpp']['total_dipungut_pct'] ?? 0) }})</span>
+                <span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 font-mono font-bold border border-rose-200/70 shrink-0">
+                    {{ $fmtPct($reportData['bpp']['saldo_belum_disetor_pct'] ?? 0) }} Pagu
+                </span>
             </div>
         </div>
     </div>
@@ -329,13 +352,16 @@
                                 Total Buku Kas Umum (BKU{{ $monthIndex }})
                             </td>
                             <td class="py-3 px-3 text-right font-mono text-emerald-800 border-r border-slate-200">
-                                {{ number_format($reportData['bku']['total_penerimaan'], 0, ',', '.') }}
+                                <div>{{ number_format($reportData['bku']['total_penerimaan'], 0, ',', '.') }}</div>
+                                <div class="text-[10px] text-emerald-700/80 font-semibold">{{ $fmtPct($reportData['bku']['total_penerimaan_pct'] ?? 0) }} Pagu</div>
                             </td>
                             <td class="py-3 px-3 text-right font-mono text-rose-800 border-r border-slate-200">
-                                {{ number_format($reportData['bku']['total_pengeluaran'], 0, ',', '.') }}
+                                <div>{{ number_format($reportData['bku']['total_pengeluaran'], 0, ',', '.') }}</div>
+                                <div class="text-[10px] text-rose-700/80 font-semibold">{{ $fmtPct($reportData['bku']['total_pengeluaran_pct'] ?? 0) }} Pagu</div>
                             </td>
                             <td class="py-3 px-3 text-right font-mono text-slate-900 bg-emerald-100/60 font-black">
-                                {{ number_format($reportData['bku']['saldo_akhir'], 0, ',', '.') }}
+                                <div>{{ number_format($reportData['bku']['saldo_akhir'], 0, ',', '.') }}</div>
+                                <div class="text-[10px] text-emerald-800 font-bold">{{ $fmtPct($reportData['bku']['saldo_akhir_pct'] ?? 0) }} Pagu</div>
                             </td>
                         </tr>
                     </tfoot>
@@ -353,27 +379,45 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
                         <!-- Posisi Kas & Bank -->
                         <div class="space-y-2 border-r border-slate-100 pr-4">
-                            <div class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-2">Keadaan Posisi Kas:</div>
-                            <div class="flex justify-between py-1 border-b border-slate-100">
+                            <div class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-2 flex items-center justify-between">
+                                <span>Keadaan Posisi Kas:</span>
+                                <span class="text-[10px] font-mono text-slate-500 normal-case">Total Pagu: Rp {{ number_format($totalPagu, 0, ',', '.') }}</span>
+                            </div>
+                            <div class="flex justify-between items-center py-1 border-b border-slate-100 gap-2">
                                 <span class="text-slate-600 font-medium">Saldo Buku Kas Umum:</span>
-                                <span class="font-mono font-bold text-slate-900">Rp {{ number_format($recon['saldo_bku'], 2, ',', '.') }}</span>
+                                <span class="font-mono font-bold text-slate-900 text-right">
+                                    Rp {{ number_format($recon['saldo_bku'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">{{ $fmtPct($recon['saldo_bku_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
                             <div class="text-slate-500 font-semibold pt-1">Terdiri dari:</div>
-                            <div class="flex justify-between py-1 pl-4 border-b border-slate-100">
+                            <div class="flex justify-between items-center py-1 pl-4 border-b border-slate-100 gap-2">
                                 <span class="text-slate-600">1. Saldo Bank (BB{{ $monthIndex }}):</span>
-                                <span class="font-mono font-semibold text-sky-700">Rp {{ number_format($recon['saldo_bank'], 2, ',', '.') }}</span>
+                                <span class="font-mono font-semibold text-sky-700 text-right">
+                                    Rp {{ number_format($recon['saldo_bank'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-sky-700 bg-sky-50 px-1.5 py-0.5 rounded">{{ $fmtPct($recon['saldo_bank_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
-                            <div class="flex justify-between py-1 pl-4 border-b border-slate-100">
+                            <div class="flex justify-between items-center py-1 pl-4 border-b border-slate-100 gap-2">
                                 <span class="text-slate-600">2. Saldo Pembantu Kas Tunai (BPKT{{ $monthIndex }}):</span>
-                                <span class="font-mono font-semibold text-amber-700">Rp {{ number_format($recon['saldo_kas_tunai'], 2, ',', '.') }}</span>
+                                <span class="font-mono font-semibold text-amber-700 text-right">
+                                    Rp {{ number_format($recon['saldo_kas_tunai'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded">{{ $fmtPct($recon['saldo_kas_tunai_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
-                            <div class="flex justify-between py-1.5 font-bold border-t border-slate-200 bg-slate-50 px-2 rounded">
+                            <div class="flex justify-between items-center py-1.5 font-bold border-t border-slate-200 bg-slate-50 px-2 rounded gap-2">
                                 <span class="text-slate-800">Total Bank + Kas Tunai:</span>
-                                <span class="font-mono text-slate-900">Rp {{ number_format($recon['total_bank_tunai'], 2, ',', '.') }}</span>
+                                <span class="font-mono text-slate-900 text-right">
+                                    Rp {{ number_format($recon['total_bank_tunai'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-slate-600 bg-slate-200/70 px-1.5 py-0.5 rounded">{{ $fmtPct($recon['total_bank_tunai_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
-                            <div class="flex justify-between py-1.5 font-bold {{ $recon['is_balanced'] ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800' }} px-2 rounded">
+                            <div class="flex justify-between items-center py-1.5 font-bold {{ $recon['is_balanced'] ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800' }} px-2 rounded gap-2">
                                 <span>Perbedaan:</span>
-                                <span class="font-mono">Rp {{ number_format($recon['perbedaan'], 2, ',', '.') }} ({{ $recon['is_balanced'] ? 'SEIMBANG' : 'SELISIH' }})</span>
+                                <span class="font-mono text-right">
+                                    Rp {{ number_format($recon['perbedaan'], 2, ',', '.') }} ({{ $recon['is_balanced'] ? 'SEIMBANG' : 'SELISIH' }})
+                                    <span class="ml-1 text-[10px] opacity-80">[{{ $fmtPct($recon['perbedaan_pct'] ?? 0) }}]</span>
+                                </span>
                             </div>
                         </div>
 
@@ -381,22 +425,34 @@
                         <div class="space-y-2">
                             <div class="font-bold text-slate-900 uppercase tracking-wider text-[11px] mb-2">Rekapitulasi Pajak (Buku Pembantu Pajak):</div>
                             @if($reportData['bpp']['saldo_awal'] > 0)
-                            <div class="flex justify-between py-1 border-b border-slate-100">
+                            <div class="flex justify-between items-center py-1 border-b border-slate-100 gap-2">
                                 <span class="text-slate-600">Saldo awal pajak belum disetor:</span>
-                                <span class="font-mono font-semibold text-slate-700">Rp {{ number_format($reportData['bpp']['saldo_awal'], 2, ',', '.') }}</span>
+                                <span class="font-mono font-semibold text-slate-700 text-right">
+                                    Rp {{ number_format($reportData['bpp']['saldo_awal'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">{{ $fmtPct($reportData['bpp']['saldo_awal_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
                             @endif
-                            <div class="flex justify-between py-1 border-b border-slate-100">
+                            <div class="flex justify-between items-center py-1 border-b border-slate-100 gap-2">
                                 <span class="text-slate-600">Pajak dipungut/dipotong bulan ini:</span>
-                                <span class="font-mono font-semibold text-slate-900">Rp {{ number_format($reportData['bpp']['total_dipungut'], 2, ',', '.') }}</span>
+                                <span class="font-mono font-semibold text-slate-900 text-right">
+                                    Rp {{ number_format($reportData['bpp']['total_dipungut'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-slate-600 bg-slate-100 px-1.5 py-0.5 rounded">{{ $fmtPct($reportData['bpp']['total_dipungut_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
-                            <div class="flex justify-between py-1 border-b border-slate-100">
+                            <div class="flex justify-between items-center py-1 border-b border-slate-100 gap-2">
                                 <span class="text-slate-600">Pajak disetor ke Kas Negara:</span>
-                                <span class="font-mono font-semibold text-emerald-700">Rp {{ number_format($reportData['bpp']['total_disetor'], 2, ',', '.') }}</span>
+                                <span class="font-mono font-semibold text-emerald-700 text-right">
+                                    Rp {{ number_format($reportData['bpp']['total_disetor'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">{{ $fmtPct($reportData['bpp']['total_disetor_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
-                            <div class="flex justify-between py-1.5 font-bold bg-rose-50 text-rose-900 px-2 rounded border border-rose-200">
+                            <div class="flex justify-between items-center py-1.5 font-bold bg-rose-50 text-rose-900 px-2 rounded border border-rose-200 gap-2">
                                 <span>Pajak belum disetor (dalam saldo BKU):</span>
-                                <span class="font-mono">Rp {{ number_format($reportData['bpp']['saldo_belum_disetor'], 2, ',', '.') }}</span>
+                                <span class="font-mono text-right">
+                                    Rp {{ number_format($reportData['bpp']['saldo_belum_disetor'], 2, ',', '.') }}
+                                    <span class="ml-1 text-[10px] text-rose-800 bg-rose-100 px-1.5 py-0.5 rounded">{{ $fmtPct($reportData['bpp']['saldo_belum_disetor_pct'] ?? 0) }}</span>
+                                </span>
                             </div>
                             <p class="text-[10px] text-slate-500 italic mt-2 leading-relaxed">
                                 Catatan: Pajak yang belum disetor masih berada di rekening bank/kas tunai dan wajib disetor pada bulan berikutnya.
@@ -455,6 +511,7 @@
                 </div>
                 <div class="text-xs text-amber-800 font-semibold bg-amber-100/80 px-3 py-1 rounded-lg border border-amber-300">
                     Saldo Akhir Kas Tunai: Rp {{ number_format($reportData['bpkt']['saldo_akhir'], 0, ',', '.') }}
+                    <span class="ml-1.5 px-1.5 py-0.5 rounded bg-white/80 text-amber-900 font-mono text-[10px]">{{ $fmtPct($reportData['bpkt']['saldo_akhir_pct'] ?? 0) }} Pagu</span>
                 </div>
             </div>
 
@@ -533,6 +590,7 @@
                 </div>
                 <div class="text-xs text-sky-800 font-semibold bg-sky-100/80 px-3 py-1 rounded-lg border border-sky-300">
                     Saldo Akhir Rekening Bank: Rp {{ number_format($reportData['bb']['saldo_akhir'], 0, ',', '.') }}
+                    <span class="ml-1.5 px-1.5 py-0.5 rounded bg-white/80 text-sky-900 font-mono text-[10px]">{{ $fmtPct($reportData['bb']['saldo_akhir_pct'] ?? 0) }} Pagu</span>
                 </div>
             </div>
 
@@ -699,6 +757,7 @@
                             </td>
                             <td colspan="6" class="py-3 px-3 text-right font-mono text-rose-800 text-sm font-black">
                                 Rp {{ number_format($reportData['bpp']['saldo_belum_disetor'], 0, ',', '.') }}
+                                <span class="ml-1.5 text-[10px] font-bold bg-rose-100 px-1.5 py-0.5 rounded">{{ $fmtPct($reportData['bpp']['saldo_belum_disetor_pct'] ?? 0) }} Pagu</span>
                             </td>
                         </tr>
                     </tfoot>
@@ -776,7 +835,8 @@
                                 {{ number_format($reportData['bpp']['total_disetor'], 0, ',', '.') }}
                             </td>
                             <td class="py-3 px-3 text-right font-mono text-rose-800 bg-rose-100/60 font-black">
-                                {{ number_format($reportData['bpp']['saldo_belum_disetor'], 0, ',', '.') }}
+                                <div>{{ number_format($reportData['bpp']['saldo_belum_disetor'], 0, ',', '.') }}</div>
+                                <div class="text-[10px] font-bold">{{ $fmtPct($reportData['bpp']['saldo_belum_disetor_pct'] ?? 0) }} Pagu</div>
                             </td>
                         </tr>
                     </tfoot>

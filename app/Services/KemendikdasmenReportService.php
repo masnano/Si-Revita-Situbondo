@@ -863,8 +863,13 @@ class KemendikdasmenReportService
         $tglPenutupanStr = $lastDayOfMonth->day . ' ' . self::$months[$lastDayOfMonth->month] . ' ' . $lastDayOfMonth->year;
         $kabupaten = $school->kabupaten ?: 'Situbondo';
 
+        // Total Pagu Kontrak Sekolah & Helper Prosentase dari Total Pagu
+        $totalPagu = (float) $school->projects()->sum('contract_amount');
+        $pctOfPagu = static fn(float $amount): float => $totalPagu > 0 ? round(($amount / $totalPagu) * 100, 2) : 0.0;
+
         return [
             'school' => $school,
+            'total_pagu' => $totalPagu,
             'month_info' => $currentMonthInfo,
             'month_index' => $monthIndex,
             'all_project_months' => $projectMonths,
@@ -872,8 +877,11 @@ class KemendikdasmenReportService
                 'rows' => $bkuRows,
                 'saldo_awal' => $saldoAwalBku,
                 'total_penerimaan' => $totalBkuPenerimaan,
+                'total_penerimaan_pct' => $pctOfPagu($totalBkuPenerimaan),
                 'total_pengeluaran' => $totalBkuPengeluaran,
+                'total_pengeluaran_pct' => $pctOfPagu($totalBkuPengeluaran),
                 'saldo_akhir' => $bkuBalance,
+                'saldo_akhir_pct' => $pctOfPagu($bkuBalance),
             ],
             'bpkt' => [
                 'rows' => $bpktRows,
@@ -881,6 +889,7 @@ class KemendikdasmenReportService
                 'total_penerimaan' => $totalBpktPenerimaan,
                 'total_pengeluaran' => $totalBpktPengeluaran,
                 'saldo_akhir' => $bpktBalance,
+                'saldo_akhir_pct' => $pctOfPagu($bpktBalance),
             ],
             'bb' => [
                 'rows' => $bbRows,
@@ -888,24 +897,34 @@ class KemendikdasmenReportService
                 'total_penerimaan' => $totalBbPenerimaan,
                 'total_pengeluaran' => $totalBbPengeluaran,
                 'saldo_akhir' => $bbBalance,
+                'saldo_akhir_pct' => $pctOfPagu($bbBalance),
             ],
             'bpp' => [
                 'alt1_rows' => $bppAlt1Rows,
                 'alt2_rows' => $bppAlt2Rows,
                 'saldo_awal' => $saldoAwalPajak,
+                'saldo_awal_pct' => $pctOfPagu($saldoAwalPajak),
                 'total_dipungut' => $totalBppPenerimaan,
+                'total_dipungut_pct' => $pctOfPagu($totalBppPenerimaan),
                 'total_disetor' => $totalBppPengeluaran,
+                'total_disetor_pct' => $pctOfPagu($totalBppPengeluaran),
                 'saldo_belum_disetor' => $bppBalance,
+                'saldo_belum_disetor_pct' => $pctOfPagu($bppBalance),
             ],
             'daftar_transaksi' => [
                 'rows' => $dtRows,
             ],
             'reconciliation' => [
                 'saldo_bku' => $bkuBalance,
+                'saldo_bku_pct' => $pctOfPagu($bkuBalance),
                 'saldo_bank' => $bbBalance,
+                'saldo_bank_pct' => $pctOfPagu($bbBalance),
                 'saldo_kas_tunai' => $bpktBalance,
+                'saldo_kas_tunai_pct' => $pctOfPagu($bpktBalance),
                 'total_bank_tunai' => $totalBankDanKas,
+                'total_bank_tunai_pct' => $pctOfPagu($totalBankDanKas),
                 'perbedaan' => $perbedaan,
+                'perbedaan_pct' => $pctOfPagu($perbedaan),
                 'is_balanced' => $isBalanced,
             ],
             'closing' => [
