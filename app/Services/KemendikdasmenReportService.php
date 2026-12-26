@@ -1057,6 +1057,21 @@ class KemendikdasmenReportService
             ];
         }
 
+        // Hapus sheet bulan yang tidak dibutuhkan (mis. bulan 3 s.d. 9 jika hanya ada 2 bulan)
+        // agar file export ringkas dan tidak menyisakan sheet kosong/rumus yatim.
+        $exportedMonthIndices = array_filter(array_keys($monthsData), fn($m) => $m <= 9);
+        for ($m = 1; $m <= 9; $m++) {
+            if (in_array($m, $exportedMonthIndices, true)) {
+                continue;
+            }
+            foreach (["BPKT{$m}", "BB{$m}", "BPP{$m} Alt1", "BPP{$m} Alt2", "BKU{$m}"] as $unusedSheetName) {
+                $unusedSheet = $spreadsheet->getSheetByName($unusedSheetName);
+                if ($unusedSheet !== null) {
+                    $spreadsheet->removeSheetByIndex($spreadsheet->getIndex($unusedSheet));
+                }
+            }
+        }
+
         $schoolNameSlug = str_replace([' ', '/', '\\'], '_', $school->name);
         $periodSlug = $targetMonth ? "Bulan_{$targetMonth}" : "Lengkap_Semua_Bulan";
         $fileName = "Laporan_Kemendikdasmen_Revitalisasi_{$periodSlug}_{$schoolNameSlug}_" . date('Ymd_His') . ".xlsx";
@@ -1086,10 +1101,14 @@ class KemendikdasmenReportService
         $startRow = 5;
         $rowCount = count($rows);
 
-        // Jika bulan > 1, baris 5 mengambil saldo akhir BKU bulan sebelumnya
-        if ($mIdx > 1 && isset($prevTotals[$mIdx - 1])) {
+        // Jika bulan > 1, baris 5 mengambil saldo akhir BKU bulan sebelumnya (jika ikut diexport),
+        // atau nilai saldo awal statis jika hanya export 1 bulan tertentu agar tidak muncul #REF!.
+        $hasPrevSheet = $mIdx > 1 && isset($prevTotals[$mIdx - 1]);
+        if ($hasPrevSheet) {
             $prevBkuTotal = $prevTotals[$mIdx - 1]['bku'];
             $sheet->setCellValue('E5', "='BKU" . ($mIdx - 1) . "'!G{$prevBkuTotal}");
+        } elseif ($mIdx > 1) {
+            $sheet->setCellValue('E5', null);
         }
 
         // Jika jumlah baris melebihi 100 baris kosong bawaan template
@@ -1114,7 +1133,8 @@ class KemendikdasmenReportService
             $sheet->setCellValue("D{$curRow}", $row['no_bukti']);
 
             // Jika bukan baris pertama pada bulan > 1 (yang sudah berisi rumus saldo awal)
-            if (!($mIdx > 1 && $i === 0)) {
+            // Jika bukan baris pertama pada bulan > 1 yang memakai rumus saldo awal lintas-sheet
+            if (!($hasPrevSheet && $i === 0)) {
                 if ($row['penerimaan'] > 0) {
                     $sheet->setCellValue("E{$curRow}", $row['penerimaan']);
                 }
@@ -1177,10 +1197,14 @@ class KemendikdasmenReportService
         $startRow = 5;
         $rowCount = count($rows);
 
-        // Jika bulan > 1, baris 5 mengambil saldo akhir BPKT bulan sebelumnya
-        if ($mIdx > 1 && isset($prevTotals[$mIdx - 1])) {
+        // Jika bulan > 1, baris 5 mengambil saldo akhir BPKT bulan sebelumnya (jika ikut diexport),
+        // atau nilai statis jika hanya export 1 bulan tertentu agar tidak muncul #REF!.
+        $hasPrevSheet = $mIdx > 1 && isset($prevTotals[$mIdx - 1]);
+        if ($hasPrevSheet) {
             $prevBpktTotal = $prevTotals[$mIdx - 1]['bpkt'];
             $sheet->setCellValue('E5', "='BPKT" . ($mIdx - 1) . "'!G{$prevBpktTotal}");
+        } elseif ($mIdx > 1) {
+            $sheet->setCellValue('E5', null);
         }
 
         if ($rowCount > 75) {
@@ -1202,7 +1226,8 @@ class KemendikdasmenReportService
             $sheet->setCellValue("C{$curRow}", $row['uraian']);
             $sheet->setCellValue("D{$curRow}", $row['no_bukti']);
 
-            if (!($mIdx > 1 && $i === 0)) {
+            // Jika bukan baris pertama pada bulan > 1 yang memakai rumus saldo awal lintas-sheet
+            if (!($hasPrevSheet && $i === 0)) {
                 if ($row['penerimaan'] > 0) {
                     $sheet->setCellValue("E{$curRow}", $row['penerimaan']);
                 }
@@ -1248,10 +1273,14 @@ class KemendikdasmenReportService
         $startRow = 5;
         $rowCount = count($rows);
 
-        // Jika bulan > 1, baris 5 mengambil saldo akhir BB bulan sebelumnya
-        if ($mIdx > 1 && isset($prevTotals[$mIdx - 1])) {
+        // Jika bulan > 1, baris 5 mengambil saldo akhir BB bulan sebelumnya (jika ikut diexport),
+        // atau nilai statis jika hanya export 1 bulan tertentu agar tidak muncul #REF!.
+        $hasPrevSheet = $mIdx > 1 && isset($prevTotals[$mIdx - 1]);
+        if ($hasPrevSheet) {
             $prevBbTotal = $prevTotals[$mIdx - 1]['bb'];
             $sheet->setCellValue('E5', "='BB" . ($mIdx - 1) . "'!G{$prevBbTotal}");
+        } elseif ($mIdx > 1) {
+            $sheet->setCellValue('E5', null);
         }
 
         if ($rowCount > 75) {
@@ -1273,7 +1302,8 @@ class KemendikdasmenReportService
             $sheet->setCellValue("C{$curRow}", $row['uraian']);
             $sheet->setCellValue("D{$curRow}", $row['no_bukti']);
 
-            if (!($mIdx > 1 && $i === 0)) {
+            // Jika bukan baris pertama pada bulan > 1 yang memakai rumus saldo awal lintas-sheet
+            if (!($hasPrevSheet && $i === 0)) {
                 if ($row['penerimaan'] > 0) {
                     $sheet->setCellValue("E{$curRow}", $row['penerimaan']);
                 }
