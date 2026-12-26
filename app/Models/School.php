@@ -23,6 +23,7 @@ class School extends Model
         'principal_nip',
         'treasurer_name',
         'treasurer_nip',
+        'ketua_p2sp_name',
         'bank_name',
         'bank_account_number',
         'bank_account_holder',

@@ -110,6 +110,13 @@
                 <input type="text" name="treasurer_nip" value="{{ old('treasurer_nip', $school->treasurer_nip) }}"
                        class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono">
             </div>
+
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Ketua P2SP</label>
+                <input type="text" name="ketua_p2sp_name" value="{{ old('ketua_p2sp_name', $school->ketua_p2sp_name) }}"
+                       placeholder="Nama Ketua Panitia Pembangunan Satuan Pendidikan (P2SP)"
+                       class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs">
+            </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100">
